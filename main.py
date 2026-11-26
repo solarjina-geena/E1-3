@@ -226,13 +226,58 @@ def benchmark(sizes=BENCH_SIZES, repeat=REPEAT, samples=None):
     return rows
 
 
+NOISE_PCT = 5.0    # 이 범위(±%) 안의 개선율은 측정 잡음으로 간주
+BAR_PCT = 2.0      # 막대 한 칸 = 2%p
+
+
+def improvement_pct(t2d, t1d):
+    """2D 대비 1D가 줄인 시간의 비율(%). 양수 = 1D가 빠름."""
+    if t2d <= 0:
+        return 0.0
+    return (t2d - t1d) / t2d * 100.0
+
+
+def speedup(t2d, t1d):
+    """1D가 2D보다 몇 배 빠른지. 1.0 = 같음."""
+    if t1d <= 0:
+        return float("inf")
+    return t2d / t1d
+
+
+def improvement_bar(pct):
+    """개선율을 막대로 표현한다. 1D가 느리면 '░'로 표시."""
+    blocks = int(round(abs(pct) / BAR_PCT))
+    return ("█" if pct >= 0 else "░") * blocks
+
+
+def verdict(pct):
+    if abs(pct) < NOISE_PCT:
+        return "비슷함(잡음 범위)"
+    return "1D가 빠름" if pct > 0 else "1D가 느림"
+
+
 def print_benchmark(rows, repeat=REPEAT):
-    print("크기       평균 시간(ms)    연산 횟수    1D 최적화(ms)")
-    print("-" * 56)
+    # 1) 숫자 표: 2D / 1D 시간과 개선율, 속도 배수
+    print("크기     2D(ms)     1D(ms)     연산 횟수   개선율    속도")
+    print("-" * 64)
     for n, t2d, t1d, ops in rows:
         size = "{}×{}".format(n, n)
-        print("{:<10} {:<16.5f} {:<12} {:.5f}".format(size, t2d, ops, t1d))
+        pct = improvement_pct(t2d, t1d)
+        print("{:<8} {:<10.5f} {:<10.5f} {:<11} {:>+6.1f}%   {:.2f}배".format(
+            size, t2d, t1d, ops, pct, speedup(t2d, t1d)))
     print("(평균/{}회 반복, 2D 리스트 MAC vs 1D 평탄화 MAC)".format(repeat))
+    print("개선율 = (2D 시간 - 1D 시간) / 2D 시간 × 100")
+    print("속도   = 2D 시간 / 1D 시간  (2.00배 = 1D가 절반 시간에 끝남)")
+
+    # 2) 막대그래프: 크기별 개선율을 한눈에 비교
+    print()
+    print("[개선율 막대]  █ 1칸 = {:.0f}%p,  ░ = 1D가 더 느림".format(BAR_PCT))
+    for n, t2d, t1d, ops in rows:
+        size = "{}×{}".format(n, n)
+        pct = improvement_pct(t2d, t1d)
+        print("{:<8} {:<26} {:>+6.1f}%  {}".format(
+            size, improvement_bar(pct), pct, verdict(pct)))
+    print("(±{:.0f}% 이내는 측정 잡음 수준이라 '비슷함'으로 표시)".format(NOISE_PCT))
 
 
 # ---------------------------------------------------------------------------
